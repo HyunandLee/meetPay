@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { supabase } from "@/utils/supabaseClient";
+import { useState } from "react";
 import Link from "next/link";
+import { useAuth } from "@/hooks/useAuth";
+import { useStudentProfile } from "@/hooks/useStudentProfile";
 
 type StudentProfile = {
   id: string;
@@ -17,98 +18,9 @@ type StudentProfile = {
 };
 
 export default function StudentDashboard() {
-  const [profile, setProfile] = useState<StudentProfile | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [userId, setUserId] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    async function resolveSession() {
-      setError(null);
-      setAuthError(null);
-
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      if (!isMounted) return;
-      if (sessionError) {
-        setAuthError("ログイン情報の取得に失敗しました。通信状況を確認して再読み込みしてください。");
-        setAuthReady(true);
-        setLoading(false);
-        return;
-      }
-
-      const sessionUser = sessionData.session?.user ?? null;
-      if (sessionUser) {
-        setUserId(sessionUser.id);
-        setAuthReady(true);
-        return;
-      }
-
-      const { data, error } = await supabase.auth.getUser();
-      if (!isMounted) return;
-      if (error) {
-        setAuthError("ログイン情報の取得に失敗しました。通信状況を確認して再読み込みしてください。");
-        setAuthReady(true);
-        setLoading(false);
-        return;
-      }
-
-      setUserId(data.user?.id ?? null);
-      setAuthReady(true);
-    }
-
-    resolveSession();
-
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!isMounted) return;
-      setUserId(session?.user?.id ?? null);
-      setAuthError(null);
-      setAuthReady(true);
-    });
-
-    return () => {
-      isMounted = false;
-      data.subscription.unsubscribe();
-    };
-  }, [retryCount]);
-
-  useEffect(() => {
-    if (!authReady || authError) return;
-
-    async function loadProfile() {
-      setLoading(true);
-      setError(null);
-
-      if (!userId) {
-        setProfile(null);
-        setLoading(false);
-        return;
-      }
-
-      const { data, error } = await supabase
-        .from("student_profiles")
-        .select("*")
-        .eq("user_id", userId)
-        .order("created_at", { ascending: false })
-        .maybeSingle();
-
-      if (error) {
-        console.warn("failed to load student profile", error);
-        setError("学生プロフィールの取得に失敗しました。通信状況を確認して再読み込みしてください。");
-        setLoading(false);
-        return;
-      }
-
-      setProfile(data ?? null);
-      setLoading(false);
-    }
-
-    loadProfile();
-  }, [authError, authReady, retryCount, userId]);
+  const { userId, authReady, authError } = useAuth(retryCount);
+  const { profile, loading, error } = useStudentProfile(userId, authReady, authError, retryCount);
 
   if (loading)
     return <p className="text-center mt-20 text-gray-500">Loading...</p>;

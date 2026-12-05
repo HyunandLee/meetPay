@@ -75,27 +75,34 @@ export default function OfferSendPage() {
   const [profileAddress, setProfileAddress] = useState("");
   const [companyId, setCompanyId] = useState<string | null>(null);
   const [internalPassword, setInternalPassword] = useState("");
-
-  const [to, setTo] = useState(defaultTo);
-  const [threadId, setThreadId] = useState(defaultThread);
-  const [amount, setAmount] = useState("");
-  const [message, setMessage] = useState("");
-  const [txHash, setTxHash] = useState("");
   const [recentInterviewees, setRecentInterviewees] = useState<RecentInterview[]>([]);
   const [hydrated, setHydrated] = useState(false);
-  const [gasEstimate, setGasEstimate] = useState<bigint | null>(null);
-  const [gasEstimateError, setGasEstimateError] = useState<string | null>(null);
-  const [gasEstimateLoading, setGasEstimateLoading] = useState(false);
-  const [walletRpcBalance, setWalletRpcBalance] = useState<bigint | null>(null);
-  const [walletRpcBalanceError, setWalletRpcBalanceError] = useState<string | null>(null);
-  const [walletRpcBalanceLoading, setWalletRpcBalanceLoading] = useState(false);
-  const [walletRpcGas, setWalletRpcGas] = useState<bigint | null>(null);
-  const [walletRpcGasError, setWalletRpcGasError] = useState<string | null>(null);
-  const [walletRpcGasLoading, setWalletRpcGasLoading] = useState(false);
-  const [walletAccounts, setWalletAccounts] = useState<string[]>([]);
-  const [walletAccountsError, setWalletAccountsError] = useState<string | null>(null);
-  const [walletAccountsLoading, setWalletAccountsLoading] = useState(false);
+  const [txHash, setTxHash] = useState("");
   const [isSending, setIsSending] = useState(false);
+
+  // フォーム状態を1つのオブジェクトにまとめる
+  const [form, setForm] = useState({
+    to: defaultTo,
+    threadId: defaultThread,
+    amount: "",
+    message: "",
+  });
+
+  // ウォレットRPC関連の状態をまとめる
+  const [walletRpc, setWalletRpc] = useState({
+    gasEstimate: null as bigint | null,
+    gasEstimateError: null as string | null,
+    gasEstimateLoading: false,
+    balance: null as bigint | null,
+    balanceError: null as string | null,
+    balanceLoading: false,
+    gas: null as bigint | null,
+    gasError: null as string | null,
+    gasLoading: false,
+    accounts: [] as string[],
+    accountsError: null as string | null,
+    accountsLoading: false,
+  });
 
   const pickInjectedProvider = useMemo(() => {
     return (window?: Window) => {
@@ -179,24 +186,29 @@ export default function OfferSendPage() {
   useEffect(() => {
     let cancelled = false;
     if (!ethereumProvider) {
-      setWalletAccounts([]);
-      setWalletAccountsError(null);
-      setWalletAccountsLoading(false);
+      setWalletRpc((prev) => ({
+        ...prev,
+        accounts: [],
+        accountsError: null,
+        accountsLoading: false,
+      }));
       return undefined;
     }
 
-    setWalletAccountsLoading(true);
-    setWalletAccountsError(null);
+    setWalletRpc((prev) => ({ ...prev, accountsLoading: true, accountsError: null }));
 
     ethereumProvider
       .request({ method: "eth_accounts" })
       .then((result) => {
         if (cancelled) return;
         if (Array.isArray(result)) {
-          setWalletAccounts(result as string[]);
+          setWalletRpc((prev) => ({ ...prev, accounts: result as string[] }));
         } else {
-          setWalletAccounts([]);
-          setWalletAccountsError("ウォレットのアカウント情報が取得できませんでした。");
+          setWalletRpc((prev) => ({
+            ...prev,
+            accounts: [],
+            accountsError: "ウォレットのアカウント情報が取得できませんでした。",
+          }));
         }
       })
       .catch((err: unknown) => {
@@ -205,12 +217,15 @@ export default function OfferSendPage() {
           err instanceof Error
             ? err.message
             : (err as WagmiError).shortMessage ?? (err as WagmiError).message;
-        setWalletAccounts([]);
-        setWalletAccountsError(message ?? "不明なエラー");
+        setWalletRpc((prev) => ({
+          ...prev,
+          accounts: [],
+          accountsError: message ?? "不明なエラー",
+        }));
       })
       .finally(() => {
         if (cancelled) return;
-        setWalletAccountsLoading(false);
+        setWalletRpc((prev) => ({ ...prev, accountsLoading: false }));
       });
 
     return () => {
@@ -220,13 +235,13 @@ export default function OfferSendPage() {
 
   // threadパラメータがある場合は紐づくウォレットを取得
   useEffect(() => {
-    if (!threadId) return;
-    fetchThreadStudentWallet(threadId)
+    if (!form.threadId) return;
+    fetchThreadStudentWallet(form.threadId)
       .then((wallet) => {
-        if (wallet) setTo(wallet);
+        if (wallet) setForm((prev) => ({ ...prev, to: wallet }));
       })
       .catch((err) => console.warn("failed to fetch wallet from thread", err));
-  }, [threadId]);
+  }, [form.threadId]);
 
   // プロフィールのウォレットアドレスを取得
   useEffect(() => {
@@ -266,8 +281,8 @@ export default function OfferSendPage() {
   }, [activeChainId]);
 
   const walletSelectedAddress = useMemo(() => {
-    return walletAccounts[0];
-  }, [walletAccounts]);
+    return walletRpc.accounts[0];
+  }, [walletRpc.accounts]);
 
   const walletAccountMismatch = useMemo(() => {
     if (!walletSelectedAddress || !myAddress) return false;
@@ -275,32 +290,32 @@ export default function OfferSendPage() {
   }, [myAddress, walletSelectedAddress]);
 
   const isLargeAmount = useMemo(() => {
-    if (!amount) return false;
+    if (!form.amount) return false;
     try {
-      return BigInt(amount) >= BigInt(10_000);
+      return BigInt(form.amount) >= BigInt(10_000);
     } catch {
       return false;
     }
-  }, [amount]);
+  }, [form.amount]);
 
   const toIsValid = useMemo(() => {
-    if (!to) return false;
-    return isAddress(to);
-  }, [to]);
+    if (!form.to) return false;
+    return isAddress(form.to);
+  }, [form.to]);
 
   const parsedAmount = useMemo(() => {
-    if (!amount) return null;
+    if (!form.amount) return null;
     try {
-      return parseUnits(amount, TJPYC_DECIMALS);
+      return parseUnits(form.amount, TJPYC_DECIMALS);
     } catch {
       return null;
     }
-  }, [amount]);
+  }, [form.amount]);
 
   const simulateArgs = useMemo(() => {
     if (!toIsValid || !parsedAmount) return null;
-    return [to as `0x${string}`, parsedAmount] as const;
-  }, [parsedAmount, to, toIsValid]);
+    return [form.to as `0x${string}`, parsedAmount] as const;
+  }, [parsedAmount, form.to, toIsValid]);
 
   const simulateEnabled = Boolean(simulateArgs && myAddress);
 
@@ -320,14 +335,16 @@ export default function OfferSendPage() {
   useEffect(() => {
     let cancelled = false;
     if (!walletRpcClient || !myAddress) {
-      setWalletRpcBalance(null);
-      setWalletRpcBalanceError(null);
-      setWalletRpcBalanceLoading(false);
+      setWalletRpc((prev) => ({
+        ...prev,
+        balance: null,
+        balanceError: null,
+        balanceLoading: false,
+      }));
       return undefined;
     }
 
-    setWalletRpcBalanceLoading(true);
-    setWalletRpcBalanceError(null);
+    setWalletRpc((prev) => ({ ...prev, balanceLoading: true, balanceError: null }));
 
     walletRpcClient
       .readContract({
@@ -339,10 +356,13 @@ export default function OfferSendPage() {
       .then((result) => {
         if (cancelled) return;
         if (typeof result === "bigint") {
-          setWalletRpcBalance(result);
+          setWalletRpc((prev) => ({ ...prev, balance: result }));
         } else {
-          setWalletRpcBalance(null);
-          setWalletRpcBalanceError("ウォレットRPCの残高形式が不正です。");
+          setWalletRpc((prev) => ({
+            ...prev,
+            balance: null,
+            balanceError: "ウォレットRPCの残高形式が不正です。",
+          }));
         }
       })
       .catch((err: unknown) => {
@@ -351,12 +371,15 @@ export default function OfferSendPage() {
           err instanceof Error
             ? err.message
             : (err as WagmiError).shortMessage ?? (err as WagmiError).message;
-        setWalletRpcBalance(null);
-        setWalletRpcBalanceError(message ?? "不明なエラー");
+        setWalletRpc((prev) => ({
+          ...prev,
+          balance: null,
+          balanceError: message ?? "不明なエラー",
+        }));
       })
       .finally(() => {
         if (cancelled) return;
-        setWalletRpcBalanceLoading(false);
+        setWalletRpc((prev) => ({ ...prev, balanceLoading: false }));
       });
 
     return () => {
@@ -367,14 +390,16 @@ export default function OfferSendPage() {
   useEffect(() => {
     let cancelled = false;
     if (!walletRpcClient || !simulateEnabled || !simulateArgs || !myAddress) {
-      setWalletRpcGas(null);
-      setWalletRpcGasError(null);
-      setWalletRpcGasLoading(false);
+      setWalletRpc((prev) => ({
+        ...prev,
+        gas: null,
+        gasError: null,
+        gasLoading: false,
+      }));
       return undefined;
     }
 
-    setWalletRpcGasLoading(true);
-    setWalletRpcGasError(null);
+    setWalletRpc((prev) => ({ ...prev, gasLoading: true, gasError: null }));
 
     walletRpcClient
       .estimateContractGas({
@@ -387,10 +412,13 @@ export default function OfferSendPage() {
       .then((result) => {
         if (cancelled) return;
         if (typeof result === "bigint") {
-          setWalletRpcGas(result);
+          setWalletRpc((prev) => ({ ...prev, gas: result }));
         } else {
-          setWalletRpcGas(null);
-          setWalletRpcGasError("ウォレットRPCのガス見積もり形式が不正です。");
+          setWalletRpc((prev) => ({
+            ...prev,
+            gas: null,
+            gasError: "ウォレットRPCのガス見積もり形式が不正です。",
+          }));
         }
       })
       .catch((err: unknown) => {
@@ -399,12 +427,15 @@ export default function OfferSendPage() {
           err instanceof Error
             ? err.message
             : (err as WagmiError).shortMessage ?? (err as WagmiError).message;
-        setWalletRpcGas(null);
-        setWalletRpcGasError(message ?? "不明なエラー");
+        setWalletRpc((prev) => ({
+          ...prev,
+          gas: null,
+          gasError: message ?? "不明なエラー",
+        }));
       })
       .finally(() => {
         if (cancelled) return;
-        setWalletRpcGasLoading(false);
+        setWalletRpc((prev) => ({ ...prev, gasLoading: false }));
       });
 
     return () => {
@@ -415,14 +446,16 @@ export default function OfferSendPage() {
   useEffect(() => {
     let cancelled = false;
     if (!publicClient || !simulateEnabled || !simulateArgs || !myAddress) {
-      setGasEstimate(null);
-      setGasEstimateError(null);
-      setGasEstimateLoading(false);
+      setWalletRpc((prev) => ({
+        ...prev,
+        gasEstimate: null,
+        gasEstimateError: null,
+        gasEstimateLoading: false,
+      }));
       return undefined;
     }
 
-    setGasEstimateLoading(true);
-    setGasEstimateError(null);
+    setWalletRpc((prev) => ({ ...prev, gasEstimateLoading: true, gasEstimateError: null }));
 
     publicClient
       .estimateContractGas({
@@ -434,7 +467,7 @@ export default function OfferSendPage() {
       })
       .then((gas) => {
         if (cancelled) return;
-        setGasEstimate(gas);
+        setWalletRpc((prev) => ({ ...prev, gasEstimate: gas }));
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -442,12 +475,15 @@ export default function OfferSendPage() {
           err instanceof Error
             ? err.message
             : (err as WagmiError).shortMessage ?? (err as WagmiError).message;
-        setGasEstimate(null);
-        setGasEstimateError(message ?? "不明なエラー");
+        setWalletRpc((prev) => ({
+          ...prev,
+          gasEstimate: null,
+          gasEstimateError: message ?? "不明なエラー",
+        }));
       })
       .finally(() => {
         if (cancelled) return;
-        setGasEstimateLoading(false);
+        setWalletRpc((prev) => ({ ...prev, gasEstimateLoading: false }));
       });
 
     return () => {
@@ -477,9 +513,9 @@ export default function OfferSendPage() {
   }, [tokenBalanceValue]);
 
   const walletRpcBalanceDisplay = useMemo(() => {
-    if (walletRpcBalance === null) return "-";
-    return formatUnits(walletRpcBalance, TJPYC_DECIMALS);
-  }, [walletRpcBalance]);
+    if (walletRpc.balance === null) return "-";
+    return formatUnits(walletRpc.balance, TJPYC_DECIMALS);
+  }, [walletRpc.balance]);
 
   const nativeBalanceDisplay = useMemo(() => {
     if (!nativeBalance) return "-";
@@ -494,16 +530,16 @@ export default function OfferSendPage() {
     if (walletAccountMismatch) {
       issues.push("ウォレットで選択中のアカウントが一致しません。再接続してください。");
     }
-    if (to && !toIsValid) {
+    if (form.to && !toIsValid) {
       issues.push("送金先アドレスが正しくありません。");
     }
-    if (amount && !parsedAmount) {
+    if (form.amount && !parsedAmount) {
       issues.push("送金額の形式が正しくありません。");
     }
     if (parsedAmount && tokenBalanceValue !== undefined && tokenBalanceValue < parsedAmount) {
       issues.push("tJPYC 残高が不足しています。");
     }
-    if (parsedAmount && walletRpcBalance !== null && walletRpcBalance < parsedAmount) {
+    if (parsedAmount && walletRpc.balance !== null && walletRpc.balance < parsedAmount) {
       issues.push("MetaMask RPC 側の tJPYC 残高が不足しています。");
     }
     if (nativeBalance?.value !== undefined && nativeBalance.value === 0n) {
@@ -512,37 +548,37 @@ export default function OfferSendPage() {
     if (switchChainErrorMessage) {
       issues.push(`チェーン切り替え失敗: ${switchChainErrorMessage}`);
     }
-    if (gasEstimateError) {
-      issues.push(`ガス見積もり失敗: ${gasEstimateError}`);
+    if (walletRpc.gasEstimateError) {
+      issues.push(`ガス見積もり失敗: ${walletRpc.gasEstimateError}`);
     }
-    if (walletAccountsError) {
-      issues.push(`ウォレットアカウント取得失敗: ${walletAccountsError}`);
+    if (walletRpc.accountsError) {
+      issues.push(`ウォレットアカウント取得失敗: ${walletRpc.accountsError}`);
     }
-    if (walletRpcBalanceError) {
-      issues.push(`MetaMask RPC 残高取得失敗: ${walletRpcBalanceError}`);
+    if (walletRpc.balanceError) {
+      issues.push(`MetaMask RPC 残高取得失敗: ${walletRpc.balanceError}`);
     }
-    if (walletRpcGasError) {
-      issues.push(`MetaMask RPC ガス見積もり失敗: ${walletRpcGasError}`);
+    if (walletRpc.gasError) {
+      issues.push(`MetaMask RPC ガス見積もり失敗: ${walletRpc.gasError}`);
     }
     if (simulateEnabled && simulateErrorMessage) {
       issues.push(`simulate 失敗: ${simulateErrorMessage}`);
     }
     return issues;
   }, [
-    amount,
+    form.amount,
+    form.to,
     chainMismatch,
-    gasEstimateError,
+    walletRpc.gasEstimateError,
     walletAccountMismatch,
-    walletAccountsError,
-    walletRpcBalance,
-    walletRpcBalanceError,
-    walletRpcGasError,
+    walletRpc.accountsError,
+    walletRpc.balance,
+    walletRpc.balanceError,
+    walletRpc.gasError,
     nativeBalance?.value,
     parsedAmount,
     simulateEnabled,
     simulateErrorMessage,
     switchChainErrorMessage,
-    to,
     toIsValid,
     tokenBalanceValue,
   ]);
@@ -551,24 +587,26 @@ export default function OfferSendPage() {
 
   async function refreshWalletAccounts(request: boolean) {
     if (!ethereumProvider) return [];
-    setWalletAccountsLoading(true);
-    setWalletAccountsError(null);
+    setWalletRpc((prev) => ({ ...prev, accountsLoading: true, accountsError: null }));
     try {
       const method = request ? "eth_requestAccounts" : "eth_accounts";
       const result = await ethereumProvider.request({ method });
       const accounts = Array.isArray(result) ? (result as string[]) : [];
-      setWalletAccounts(accounts);
+      setWalletRpc((prev) => ({ ...prev, accounts }));
       return accounts;
     } catch (err: unknown) {
       const message =
         err instanceof Error
           ? err.message
           : (err as WagmiError).shortMessage ?? (err as WagmiError).message;
-      setWalletAccounts([]);
-      setWalletAccountsError(message ?? "不明なエラー");
+      setWalletRpc((prev) => ({
+        ...prev,
+        accounts: [],
+        accountsError: message ?? "不明なエラー",
+      }));
       return [];
     } finally {
-      setWalletAccountsLoading(false);
+      setWalletRpc((prev) => ({ ...prev, accountsLoading: false }));
     }
   }
 
@@ -579,7 +617,7 @@ export default function OfferSendPage() {
       console.warn("disconnect failed", err);
     }
     const data = await connectAsync({ connector: injectedConnector, chainId: polygonAmoy.id });
-    setWalletAccounts([...data.accounts]);
+    setWalletRpc((prev) => ({ ...prev, accounts: [...data.accounts] }));
     return data;
   }
 
@@ -598,7 +636,7 @@ export default function OfferSendPage() {
       return;
     }
 
-    if (!to || !amount) {
+    if (!form.to || !form.amount) {
       alert("送金先と金額は必須です");
       return;
     }
@@ -664,7 +702,7 @@ export default function OfferSendPage() {
     }
 
     const weiAmount = parsedAmount;
-    const rawGas = walletRpcGas ?? gasEstimate;
+    const rawGas = walletRpc.gas ?? walletRpc.gasEstimate;
     const baseGas = rawGas ?? 100_000n;
     const gasLimit = baseGas < 100_000n ? 100_000n : (baseGas * 120n) / 100n;
 
@@ -677,7 +715,7 @@ export default function OfferSendPage() {
       const calldata = encodeFunctionData({
         abi: tjpycArtifact.abi,
         functionName: "transfer",
-        args: [to, weiAmount],
+        args: [form.to, weiAmount],
       });
       const nonce = walletRpcClient
         ? await walletRpcClient.getTransactionCount({
@@ -756,9 +794,9 @@ export default function OfferSendPage() {
             接続中のウォレット: {myAddress}
           </p>
         )}
-        {threadId && (
+        {form.threadId && (
           <p className="text-sm text-gray-700">
-            ひも付くスレッド: {threadId}
+            ひも付くスレッド: {form.threadId}
           </p>
         )}
         {mismatch && (
@@ -774,8 +812,8 @@ export default function OfferSendPage() {
               <label className="font-semibold mb-2 block">🎯 学生ウォレット</label>
               <input
                 type="text"
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
+                value={form.to}
+                onChange={(e) => setForm((prev) => ({ ...prev, to: e.target.value }))}
                 className="w-full p-3 border rounded-xl bg-gray-50"
                 placeholder="0x1234..."
               />
@@ -786,8 +824,8 @@ export default function OfferSendPage() {
               <label className="font-semibold mb-2 block">💰 オファー金額（tJPYC）</label>
               <input
                 type="number"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                value={form.amount}
+                onChange={(e) => setForm((prev) => ({ ...prev, amount: e.target.value }))}
                 className="w-full p-3 border rounded-xl bg-gray-50"
                 placeholder="1000"
               />
@@ -802,8 +840,8 @@ export default function OfferSendPage() {
             <div>
               <label className="font-semibold mb-2 block">💬 メッセージ（任意）</label>
               <textarea
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
+                value={form.message}
+                onChange={(e) => setForm((prev) => ({ ...prev, message: e.target.value }))}
                 className="w-full p-3 border rounded-xl bg-gray-50"
                 rows={4}
                 placeholder="面談のご案内です！よろしくお願いします。"
@@ -847,7 +885,7 @@ export default function OfferSendPage() {
                 )}
                 <p>
                   ウォレット選択アカウント:{" "}
-                  {walletAccountsLoading
+                  {walletRpc.accountsLoading
                     ? "取得中..."
                     : walletSelectedAddress ?? "未取得"}
                 </p>
@@ -856,9 +894,9 @@ export default function OfferSendPage() {
                     type="button"
                     onClick={() => refreshWalletAccounts(true)}
                     className="mt-1 inline-flex items-center rounded-lg bg-gray-200 px-3 py-1 text-xs font-semibold text-gray-800 hover:bg-gray-300"
-                    disabled={walletAccountsLoading}
+                    disabled={walletRpc.accountsLoading}
                   >
-                    {walletAccountsLoading ? "再接続中..." : "アカウント再接続"}
+                    {walletRpc.accountsLoading ? "再接続中..." : "アカウント再接続"}
                   </button>
                 )}
                 <p>
@@ -871,9 +909,9 @@ export default function OfferSendPage() {
                 </p>
                 <p>
                   MetaMask RPC tJPYC 残高:{" "}
-                  {walletRpcBalanceLoading
+                  {walletRpc.balanceLoading
                     ? "取得中..."
-                    : walletRpcBalanceError
+                    : walletRpc.balanceError
                       ? "取得失敗"
                       : `${walletRpcBalanceDisplay} tJPYC`}
                 </p>
@@ -899,24 +937,24 @@ export default function OfferSendPage() {
                   MetaMask RPC ガス見積もり:{" "}
                   {!simulateEnabled
                     ? "入力待ち"
-                    : walletRpcGasLoading
+                    : walletRpc.gasLoading
                       ? "見積もり中..."
-                      : walletRpcGasError
-                        ? `NG (${walletRpcGasError})`
-                        : walletRpcGas
-                          ? walletRpcGas.toString()
+                      : walletRpc.gasError
+                        ? `NG (${walletRpc.gasError})`
+                        : walletRpc.gas
+                          ? walletRpc.gas.toString()
                           : "未取得"}
                 </p>
                 <p>
                   ガス見積もり:{" "}
                   {!simulateEnabled
                     ? "入力待ち"
-                    : gasEstimateLoading
+                    : walletRpc.gasEstimateLoading
                       ? "見積もり中..."
-                      : gasEstimateError
-                        ? `NG (${gasEstimateError})`
-                        : gasEstimate
-                          ? gasEstimate.toString()
+                      : walletRpc.gasEstimateError
+                        ? `NG (${walletRpc.gasEstimateError})`
+                        : walletRpc.gasEstimate
+                          ? walletRpc.gasEstimate.toString()
                           : "未取得"}
                 </p>
               </div>
@@ -982,8 +1020,11 @@ export default function OfferSendPage() {
               </div>
               <button
                 onClick={() => {
-                  if (r.student_wallet) setTo(r.student_wallet);
-                  setThreadId(r.thread_id);
+                  setForm((prev) => ({
+                    ...prev,
+                    to: r.student_wallet ?? prev.to,
+                    threadId: r.thread_id,
+                  }));
                 }}
                 className="text-sm bg-linear-to-r from-purple-500 to-indigo-600 text-white px-3 py-2 rounded-lg hover:opacity-90"
               >

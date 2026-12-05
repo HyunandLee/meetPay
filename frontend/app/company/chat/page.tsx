@@ -30,8 +30,10 @@ export default function CompanyChatPage() {
     setError,
   } = useCompanyChat();
 
-  const [newMessage, setNewMessage] = useState("");
-  const [interviewNote, setInterviewNote] = useState("");
+  const [form, setForm] = useState({
+    newMessage: "",
+    interviewNote: "",
+  });
   const selectedStudentId = targetStudentId || "";
 
   async function onStartThread(data: Parameters<typeof handleStartThread>[0]) {
@@ -43,13 +45,13 @@ export default function CompanyChatPage() {
   }
 
   async function onSendMessage() {
-    await handleSendMessage(newMessage);
-    setNewMessage("");
+    await handleSendMessage(form.newMessage);
+    setForm((prev) => ({ ...prev, newMessage: "" }));
   }
 
   async function onCompleteInterview() {
-    await handleCompleteInterview(interviewNote);
-    setInterviewNote("");
+    await handleCompleteInterview(form.interviewNote);
+    setForm((prev) => ({ ...prev, interviewNote: "" }));
   }
 
   async function onApplyRecentWallet(threadId: string) {
@@ -108,10 +110,10 @@ export default function CompanyChatPage() {
             thread={selectedThread}
             messages={messages}
             loading={loadingMessages}
-            newMessage={newMessage}
-            interviewNote={interviewNote}
-            onMessageChange={setNewMessage}
-            onInterviewNoteChange={setInterviewNote}
+            newMessage={form.newMessage}
+            interviewNote={form.interviewNote}
+            onMessageChange={(value) => setForm((prev) => ({ ...prev, newMessage: value }))}
+            onInterviewNoteChange={(value) => setForm((prev) => ({ ...prev, interviewNote: value }))}
             onSendMessage={onSendMessage}
             onCompleteInterview={onCompleteInterview}
             onGoToOfferSend={goToOfferSendWithSelected}

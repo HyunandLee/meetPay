@@ -22,11 +22,13 @@ export default function StudentChatPage() {
     setError,
   } = useStudentChat();
 
-  const [newMessage, setNewMessage] = useState("");
+  const [form, setForm] = useState({
+    newMessage: "",
+  });
 
   async function onSendMessage() {
-    await handleSendMessage(newMessage);
-    setNewMessage("");
+    await handleSendMessage(form.newMessage);
+    setForm((prev) => ({ ...prev, newMessage: "" }));
   }
 
   async function onAccept() {
@@ -76,8 +78,8 @@ export default function StudentChatPage() {
             thread={selectedThread}
             messages={messages}
             loading={loadingMessages}
-            newMessage={newMessage}
-            onMessageChange={setNewMessage}
+            newMessage={form.newMessage}
+            onMessageChange={(value) => setForm((prev) => ({ ...prev, newMessage: value }))}
             onSendMessage={onSendMessage}
             onAccept={onAccept}
           />

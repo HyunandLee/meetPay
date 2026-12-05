@@ -17,8 +17,10 @@ type Company = {
 };
 
 export default function CompanySearchPage() {
-  const [companies, setCompanies] = useState<Company[]>([]);
-  const [search, setSearch] = useState("");
+  const [state, setState] = useState({
+    companies: [] as Company[],
+    search: "",
+  });
 
   useEffect(() => {
     async function load() {
@@ -33,17 +35,17 @@ export default function CompanySearchPage() {
         console.warn("failed to load companies", error);
         return;
       }
-      setCompanies((data ?? []) as Company[]);
+      setState((prev) => ({ ...prev, companies: (data ?? []) as Company[] }));
     }
 
     load();
   }, []);
 
-  const filtered = companies.filter((c) => {
+  const filtered = state.companies.filter((c) => {
     const text = `${c.company_name ?? ""} ${c.industry ?? ""} ${c.description ?? ""} ${
       c.strengths ?? ""
     } ${c.benefits ?? ""} ${c.seeking_people ?? ""}`.toLowerCase();
-    return text.includes(search.toLowerCase());
+    return text.includes(state.search.toLowerCase());
   });
 
   return (
@@ -57,8 +59,8 @@ export default function CompanySearchPage() {
           type="text"
           className="w-full p-3 mb-6 border rounded-xl bg-white shadow"
           placeholder="企業名・業界・強みで検索…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          value={state.search}
+          onChange={(e) => setState((prev) => ({ ...prev, search: e.target.value }))}
         />
 
         <div className="space-y-4">

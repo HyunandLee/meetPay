@@ -34,12 +34,14 @@ export default function HistoryPage() {
   const myAddress = connection?.accounts[0];
   const isConnected = !!connection;
 
-  const [logs, setLogs] = useState<TransferLog[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [state, setState] = useState({
+    logs: [] as TransferLog[],
+    loading: false,
+  });
 
   async function loadHistory() {
     if (!myAddress) return;
-    setLoading(true);
+    setState((prev) => ({ ...prev, loading: true }));
 
     const client = createPublicClient({
       chain: polygonAmoy,
@@ -98,8 +100,7 @@ export default function HistoryPage() {
       (a, b) => a.timestamp - b.timestamp
     );
 
-    setLogs(merged);
-    setLoading(false);
+    setState({ logs: merged, loading: false });
   }
 
   return (
@@ -124,15 +125,15 @@ export default function HistoryPage() {
               marginTop: 20,
             }}
           >
-            {loading ? "読み込み中..." : "履歴を表示する"}
+            {state.loading ? "読み込み中..." : "履歴を表示する"}
           </button>
 
           <div style={{ marginTop: 30 }}>
-            {logs.length === 0 && !loading && (
+            {state.logs.length === 0 && !state.loading && (
               <p>履歴がありません。</p>
             )}
 
-            {logs.map((log, idx) => {
+            {state.logs.map((log, idx) => {
               const amount = Number(log.value) / 10 ** TJPYC_DECIMALS;
               const date = new Date(log.timestamp * 1000).toLocaleString();
               const isSent = log.from === myAddress;

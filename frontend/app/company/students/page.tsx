@@ -16,8 +16,10 @@ type Student = {
 };
 
 export default function StudentSearchPage() {
-  const [students, setStudents] = useState<Student[]>([]);
-  const [search, setSearch] = useState("");
+  const [state, setState] = useState({
+    students: [] as Student[],
+    search: "",
+  });
 
   useEffect(() => {
     async function load() {
@@ -27,19 +29,19 @@ export default function StudentSearchPage() {
         .order("created_at", { ascending: false });
 
       if (error) console.error(error);
-      else setStudents(data as Student[]);
+      else setState((prev) => ({ ...prev, students: data as Student[] }));
     }
 
     load();
   }, []);
 
   // 🔎 検索フィルタ
-  const filtered = students.filter((s) => {
+  const filtered = state.students.filter((s) => {
     const text =
       `${s.name} ${s.university} ${s.faculty} ${s.skills}`
         .toLowerCase();
 
-    return text.includes(search.toLowerCase());
+    return text.includes(state.search.toLowerCase());
   });
 
   return (
@@ -57,8 +59,8 @@ export default function StudentSearchPage() {
           type="text"
           className="w-full p-3 mb-6 border rounded-xl bg-white shadow"
           placeholder="名前・大学・スキルで検索…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          value={state.search}
+          onChange={(e) => setState((prev) => ({ ...prev, search: e.target.value }))}
         />
 
         {/* 学生一覧 */}
